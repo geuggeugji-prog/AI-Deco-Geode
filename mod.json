@@ -1,13 +1,13 @@
 {
   "geode": "6.1.0",
   "gd": { "win": "2.2091", "android": "2.2091" },
-  "id": "yata.aideco2",
-  "name": "AI Deco NEW",
-  "version": "v2.2.0",
+  "id": "yata.magicdeco",
+  "name": "Magic Deco",
+  "version": "v1.0.0",
   "developer": "yata",
   "description": "One-click or prompt-based decoration for layouts.",
   "settings": {
     "gemini-key": { "type": "string", "name": "Gemini API Key", "default": "" },
-    "gemini-model": { "type": "string", "name": "Gemini Model", "default": "gemini-3.5-flash-lite" }
+    "gemini-model": { "type": "string", "name": "Gemini Model", "default": "gemini-3.5-flash" }
   }
 }

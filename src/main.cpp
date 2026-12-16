@@ -1,5 +1,5 @@
 #include <Geode/Geode.hpp>
-#include <Geode/modify/EditorPauseLayer.hpp>
+#include <Geode/modify/EditorUI.hpp>
 #include <Geode/ui/TextInput.hpp>
 #include <Geode/utils/web.hpp>
 #include <Geode/utils/async.hpp>
@@ -30,35 +30,35 @@ static std::string copyOf(std::string const& save, int ch, float scale, int z) {
     if (scale > 1.f) kv["103"] = "1";
     std::string out;
     for (auto const& [k, v] : kv) {
-        if (v.empty() || k == "41" || k == "42" || k == "43" || k == "44") continue;
+        if (v.empty() || k == "20" || k == "41" || k == "42" || k == "43" || k == "44") continue;
         if (!out.empty()) out += ',';
         out += k + ',' + v;
     }
-    return out + ';';
+    return out + ",20,99;";
 }
 
-// Objects this mod made: no-touch and using channels 900-905.
+// Everything this mod makes is put on editor layer 99.
 static bool isDeco(std::string const& save) {
-    auto s = "," + save + ",";
-    if (s.find(",121,1,") == std::string::npos) return false;
-    for (int ch = 900; ch <= 905; ch++) {
-        if (s.find(fmt::format(",21,{},", ch)) != std::string::npos) return true;
+    return ("," + save + ",").find(",20,99,") != std::string::npos;
+}
+
+static void removeDeco(LevelEditorLayer* editor) {
+    std::vector<GameObject*> old;
+    for (auto obj : CCArrayExt<GameObject*>(editor->m_objects)) {
+        if (isDeco(obj->getSaveString(editor))) old.push_back(obj);
     }
-    return false;
+    for (auto obj : old) editor->removeObject(obj, true);
 }
 
 static std::string block(float x, float y, float sx, float sy, int rot, int ch, int z) {
-    return fmt::format("1,1,2,{:.1f},3,{:.1f},6,{},21,{},22,{},24,-3,25,{},121,1,128,{:.2f},129,{:.2f};",
+    return fmt::format("1,1,20,99,2,{:.1f},3,{:.1f},6,{},21,{},22,{},24,-3,25,{},121,1,128,{:.2f},129,{:.2f};",
         x, y, rot, ch, ch, z, sx, sy);
 }
 
 static std::string applyTheme(LevelEditorLayer* editor, Theme const& t) {
-    std::vector<GameObject*> old, targets;
-    for (auto obj : CCArrayExt<GameObject*>(editor->m_objects)) {
-        if (isDeco(obj->getSaveString(editor))) old.push_back(obj);
-        else targets.push_back(obj);
-    }
-    for (auto obj : old) editor->removeObject(obj, true);
+    removeDeco(editor);
+    std::vector<GameObject*> targets;
+    for (auto obj : CCArrayExt<GameObject*>(editor->m_objects)) targets.push_back(obj);
 
     std::string result;
     int count = 0;
@@ -127,6 +127,102 @@ static ccColor3B hex(matjson::Value const& v, ccColor3B fallback) {
     return cc3bFromHexString(v.asString().unwrapOr("")).unwrapOr(fallback);
 }
 
+static char const* SYSTEM_PROMPT =
+    "You are an expert Geometry Dash level decorator. You get the user's request (any language) and the "
+    "positions of the level's blocks and spikes. Units: one grid block is 30, y=15 is the ground row. "
+    "Design a rich, clearly visible decoration that matches the request across the whole level: background "
+    "shapes, structures, outlines, glow, details, and color or pulse triggers where useful. "
+    "Reply with only JSON: {\"colors\":[{\"channel\":900,\"hex\":\"#RRGGBB\",\"blend\":true}],"
+    "\"objects\":[{\"1\":1,\"2\":300,\"3\":90,\"6\":45,\"21\":900,\"24\":-3,\"25\":-50,\"128\":2,\"129\":2}]}. "
+    "Object keys are Geometry Dash save-string keys: 1 object id, 2 x, 3 y, 6 rotation, 21 base color, "
+    "22 detail color, 24 z layer (-3 bottom to 7 top), 25 z order, 128 scale x, 129 scale y, 57 group. "
+    "Use color channels 900-999, plus 1000 (background) and 1001 (ground). Object ids: 1 block, 8 spike, "
+    "and other decoration ids you are sure about. Triggers: 899 color (7,8,9 rgb, 10 seconds, 23 channel), "
+    "1006 pulse, 901 move, 1007 alpha, 1346 rotate. Never add portals, orbs, pads or coins. "
+    "Use between 100 and 600 objects.";
+
+static bool isTrigger(int id) {
+    for (int t : {899, 901, 1006, 1007, 1346, 1520, 2067}) if (id == t) return true;
+    return false;
+}
+
+static bool okChannel(int ch) { return (ch >= 900 && ch <= 999) || ch == 1000 || ch == 1001; }
+
+static std::string buildScene(LevelEditorLayer* editor, matjson::Value const& scene) {
+    std::string result;
+    int count = 0;
+    for (auto const& o : scene["objects"]) {
+        if (count >= 1500) break;
+        std::map<std::string, std::string> kv;
+        for (auto const& v : o) {
+            auto k = v.getKey().value_or("");
+            if (k.empty() || k.find_first_not_of("0123456789") != std::string::npos) continue;
+            std::string val = v.isString() ? v.asString().unwrapOr("")
+                : v.isNumber() ? fmt::format("{}", v.asDouble().unwrapOr(0.0))
+                : v.isBool() ? std::string(v.asBool().unwrapOr(false) ? "1" : "0") : "";
+            if (val.empty() || val.find_first_of(",;") != std::string::npos) continue;
+            kv[k] = val;
+        }
+        if (!kv.contains("1") || !kv.contains("2") || !kv.contains("3")) continue;
+        int id = utils::numFromString<int>(kv["1"]).unwrapOr(0);
+        if (id <= 0) continue;
+        for (auto k : {"21", "22", "23"}) {
+            if (kv.contains(k) && !okChannel(utils::numFromString<int>(kv[k]).unwrapOr(0))) kv[k] = "900";
+        }
+        // Keep AI groups away from the groups the user's own level uses.
+        for (auto k : {"51", "57"}) {
+            if (!kv.contains(k)) continue;
+            int g = utils::numFromString<int>(kv[k]).unwrapOr(1);
+            kv[k] = std::to_string(9000 + std::abs(g % 900));
+        }
+        kv["20"] = "99";
+        if (!isTrigger(id)) kv["121"] = "1";
+        std::string out;
+        // The object id has to come first.
+        out = "1," + kv["1"];
+        for (auto const& [k, v] : kv) if (k != "1") out += "," + k + "," + v;
+        result += out + ';';
+        count++;
+    }
+    if (!count) return "AI made no objects. Try again.";
+
+    removeDeco(editor);
+    for (auto const& c : scene["colors"]) {
+        int ch = c["channel"].asInt().unwrapOr(0);
+        if (!okChannel(ch)) continue;
+        if (auto a = editor->m_effectManager->getColorAction(ch)) {
+            auto col = hex(c["hex"], {255, 255, 255});
+            a->m_color = a->m_fromColor = a->m_toColor = col;
+            a->m_blending = c["blend"].asBool().unwrapOr(false);
+        }
+    }
+    editor->createObjectsFromString(result, false, true);
+    return fmt::format("Done! Added {} objects.", count);
+}
+
+static std::string levelSummary(LevelEditorLayer* editor) {
+    std::string out;
+    int n = 0;
+    for (auto obj : CCArrayExt<GameObject*>(editor->m_objects)) {
+        if (n >= 500) break;
+        auto type = obj->m_objectType;
+        bool hazard = type == GameObjectType::Hazard || type == GameObjectType::AnimatedHazard;
+        bool solid = type == GameObjectType::Solid || type == GameObjectType::Slope;
+        if (!hazard && !solid) continue;
+        std::string save = obj->getSaveString(editor);
+        if (isDeco(save)) continue;
+        std::string x = "0", y = "0";
+        auto parts = utils::string::split(save, ",");
+        for (size_t i = 0; i + 1 < parts.size(); i += 2) {
+            if (parts[i] == "2") x = parts[i + 1];
+            if (parts[i] == "3") y = parts[i + 1];
+        }
+        out += fmt::format("{}{},{};", hazard ? 'S' : 'B', x, y);
+        n++;
+    }
+    return out;
+}
+
 class DecoPopup : public Popup {
 protected:
     LevelEditorLayer* m_editor = nullptr;
@@ -137,7 +233,7 @@ protected:
     bool init(LevelEditorLayer* editor) {
         if (!Popup::init(320.f, 190.f)) return false;
         m_editor = editor;
-        this->setTitle("AI Deco");
+        this->setTitle("Magic Deco");
 
         char const* names[] = {"Blood", "Neon", "Void"};
         for (int i = 0; i < 3; i++) {
@@ -146,9 +242,9 @@ protected:
             b->setTag(i);
             m_buttonMenu->addChildAtPosition(b, Anchor::Center, {(i - 1) * 85.f, 35.f});
         }
-        m_input = TextInput::create(270.f, "Prompt: icy cave, blue");
+        m_input = TextInput::create(270.f, "e.g. lava cave with chains");
         m_input->setCommonFilter(CommonFilter::Any);
-        m_input->setMaxCharCount(120);
+        m_input->setMaxCharCount(200);
         m_mainLayer->addChildAtPosition(m_input, Anchor::Center, {0.f, -5.f});
 
         auto gen = CCMenuItemSpriteExtra::create(
@@ -174,12 +270,11 @@ protected:
         if (m_request.isPending()) return;
         m_status->setString("Generating...");
 
+        auto level = levelSummary(m_editor);
+        if (level.empty()) return m_status->setString("Place some blocks or spikes first.");
+        prompt = "Request: " + prompt + "\nLevel (B=block, S=spike, x,y): " + level;
         auto system = matjson::makeObject({{"parts", std::vector<matjson::Value>{
-            matjson::makeObject({{"text", "You pick a Geometry Dash theme. Reply with only JSON: "
-                "{\"glow\":\"#RRGGBB\",\"edge\":\"#RRGGBB\",\"core\":\"#RRGGBB\","
-                "\"bg\":\"#RRGGBB\",\"blocks\":true,\"shape\":0,\"density\":2}. "
-                "shape: 0 diamonds, 1 squares, 2 pillars. density: 1 to 3. "
-                "Match the request with vivid, clearly visible colors."}})}}});
+            matjson::makeObject({{"text", SYSTEM_PROMPT}})}}});
         auto content = matjson::makeObject({{"role", "user"}, {"parts", std::vector<matjson::Value>{
             matjson::makeObject({{"text", prompt}})}}});
         auto body = matjson::makeObject({
@@ -214,16 +309,7 @@ protected:
                     m_status->setString("Bad AI reply.");
                     return;
                 }
-                auto j = parsed.unwrap();
-                Theme t = PRESETS[0];
-                t.glow = hex(j["glow"], t.glow);
-                t.edge = hex(j["edge"], t.edge);
-                t.core = hex(j["core"], t.core);
-                t.bg = hex(j["bg"], t.bg);
-                t.blocks = j["blocks"].asBool().unwrapOr(true);
-                t.shape = std::clamp<int>(j["shape"].asInt().unwrapOr(0), 0, 2);
-                t.density = std::clamp<int>(j["density"].asInt().unwrapOr(2), 1, 3);
-                m_status->setString(applyTheme(m_editor, t).c_str());
+                m_status->setString(buildScene(m_editor, parsed.unwrap()).c_str());
             });
     }
 
@@ -236,15 +322,18 @@ public:
     }
 };
 
-class $modify(DecoPause, EditorPauseLayer) {
+class $modify(MagicDecoUI, EditorUI) {
     bool init(LevelEditorLayer* editor) {
-        if (!EditorPauseLayer::init(editor)) return false;
-        auto b = CCMenuItemSpriteExtra::create(
-            ButtonSprite::create("AI Deco"), this, menu_selector(DecoPause::onOpen));
+        if (!EditorUI::init(editor)) return false;
+        auto sprite = ButtonSprite::create("Magic Deco");
+        sprite->setScale(0.55f);
+        auto b = CCMenuItemSpriteExtra::create(sprite, this, menu_selector(MagicDecoUI::onMagicDeco));
         auto menu = CCMenu::createWithItem(b);
-        menu->setPosition({CCDirector::get()->getWinSize().width / 2, 25.f});
+        auto size = CCDirector::get()->getWinSize();
+        menu->setPosition({size.width / 2, size.height - 48.f});
+        menu->setID("magic-deco-menu"_spr);
         this->addChild(menu, 100);
         return true;
     }
-    void onOpen(CCObject*) { DecoPopup::create(m_editorLayer)->show(); }
+    void onMagicDeco(CCObject*) { DecoPopup::create(m_editorLayer)->show(); }
 };
