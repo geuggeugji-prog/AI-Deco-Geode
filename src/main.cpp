@@ -235,7 +235,7 @@ protected:
     bool init(LevelEditorLayer* editor) {
         if (!Popup::init(320.f, 190.f)) return false;
         m_editor = editor;
-        this->setTitle("Magic Deco");
+        this->setTitle("Magic AI Presets");
 
         char const* names[] = {"Blood", "Neon", "Void"};
         for (int i = 0; i < 3; i++) {
@@ -329,7 +329,7 @@ public:
 class $modify(MagicDecoUI, EditorUI) {
     bool init(LevelEditorLayer* editor) {
         if (!EditorUI::init(editor)) return false;
-        auto sprite = ButtonSprite::create("AI Chat");
+        auto sprite = ButtonSprite::create("Magic AI");
         sprite->setScale(0.55f);
         auto b = CCMenuItemSpriteExtra::create(sprite, this, menu_selector(MagicDecoUI::onMagicDeco));
         auto menu = CCMenu::createWithItem(b);

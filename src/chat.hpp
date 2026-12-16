@@ -30,7 +30,7 @@ protected:
     bool init(LevelEditorLayer* editor) {
         if (!Popup::init(420.f, 280.f)) return false;
         m_editor = editor;
-        this->setTitle("Magic Chat");
+        this->setTitle("Magic AI");
         m_user = label(95.f, 30.f, {140, 220, 255});
         m_reply = label(5.f, 140.f, {255, 255, 255});
 
