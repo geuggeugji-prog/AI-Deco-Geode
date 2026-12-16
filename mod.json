@@ -1,9 +1,9 @@
 {
   "geode": "6.1.0",
   "gd": { "win": "2.2091", "android": "2.2091" },
-  "id": "yata.aideco",
-  "name": "AI Deco",
-  "version": "v1.0.1",
+  "id": "yata.aideco2",
+  "name": "AI Deco NEW",
+  "version": "v2.0.0",
   "developer": "yata",
   "description": "One-click or prompt-based decoration for layouts.",
   "settings": {
