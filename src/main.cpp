@@ -4,6 +4,7 @@
 #include <Geode/utils/web.hpp>
 #include <Geode/utils/async.hpp>
 #include <map>
+#include <set>
 
 using namespace geode::prelude;
 
@@ -146,6 +147,41 @@ static bool isTrigger(int id) {
     return false;
 }
 
+// Every decoration-safe object in this game version, read from the game itself.
+struct Catalog { std::set<int> ids; std::string text; };
+
+static Catalog const& catalog() {
+    static Catalog cat = [] {
+        Catalog c;
+        auto box = ObjectToolbox::sharedState();
+        for (int id = 1; id < 5000; id++) {
+            char const* raw = box->intKeyToFrame(id);
+            if (!raw || !*raw) continue;
+            std::string name = raw;
+            bool skip = false;
+            for (auto bad : {"portal", "ring", "bump", "pad", "edit_", "Trigger", "trigger", "Coin", "coin",
+                             "player", "secret", "boost", "pixel", "Key", "key_"}) {
+                if (name.find(bad) != std::string::npos) skip = true;
+            }
+            if (skip) continue;
+            for (auto suffix : {".png", "_001"}) {
+                auto pos = name.rfind(suffix);
+                if (pos != std::string::npos) name.erase(pos);
+            }
+            c.ids.insert(id);
+            c.text += fmt::format("{}:{};", id, name);
+        }
+        return c;
+    }();
+    return cat;
+}
+
+static std::string objectGuide() {
+    return " Object catalog as id:sprite_name. Use many different objects that fit the theme (at least 25 "
+        "kinds), layered back to front; do not rely on plain squares. Only use ids from this catalog or the "
+        "listed triggers: " + catalog().text;
+}
+
 static bool okChannel(int ch) { return (ch >= 900 && ch <= 999) || ch == 1000 || ch == 1001; }
 
 static std::string buildScene(LevelEditorLayer* editor, matjson::Value const& scene) {
@@ -165,7 +201,7 @@ static std::string buildScene(LevelEditorLayer* editor, matjson::Value const& sc
         }
         if (!kv.contains("1") || !kv.contains("2") || !kv.contains("3")) continue;
         int id = utils::numFromString<int>(kv["1"]).unwrapOr(0);
-        if (id <= 0) continue;
+        if (id <= 0 || (!isTrigger(id) && !catalog().ids.contains(id))) continue;
         for (auto k : {"21", "22", "23"}) {
             if (kv.contains(k) && !okChannel(utils::numFromString<int>(kv[k]).unwrapOr(0))) kv[k] = "900";
         }
@@ -276,7 +312,7 @@ protected:
         if (level.empty()) return m_status->setString("Place some blocks or spikes first.");
         prompt = "Request: " + prompt + "\nLevel (B=block, S=spike, x,y): " + level;
         auto system = matjson::makeObject({{"parts", std::vector<matjson::Value>{
-            matjson::makeObject({{"text", SYSTEM_PROMPT}})}}});
+            matjson::makeObject({{"text", std::string(SYSTEM_PROMPT) + objectGuide()}})}}});
         auto content = matjson::makeObject({{"role", "user"}, {"parts", std::vector<matjson::Value>{
             matjson::makeObject({{"text", prompt}})}}});
         auto body = matjson::makeObject({

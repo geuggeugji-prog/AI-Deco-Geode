@@ -22,6 +22,6 @@ jobs:
       - name: Upload .geode package
         uses: actions/upload-artifact@v4
         with:
-          name: Magic-AI-v1.3
+          name: Magic-AI-v1.4
           path: ${{ steps.build.outputs.build-output }}/*.geode
           if-no-files-found: error

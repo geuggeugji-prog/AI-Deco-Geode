@@ -3,7 +3,7 @@
   "gd": { "win": "2.2091", "android": "2.2091" },
   "id": "yata.magicdeco",
   "name": "Magic AI",
-  "version": "v1.3.0",
+  "version": "v1.4.0",
   "developer": "yata",
   "description": "One-click or prompt-based decoration for layouts.",
   "settings": {

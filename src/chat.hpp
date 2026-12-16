@@ -108,7 +108,7 @@ protected:
             "answer in the user's language, under 350 characters. When the user asks for ideas, offer 3 "
             "distinct map themes in \"reply\" and leave \"objects\" empty. Only fill \"colors\" and "
             "\"objects\" when the user asks you to make or change the decoration; then say in \"reply\" "
-            "that they can press Apply. Current level (B=block, S=spike, x,y): " + levelSummary(m_editor);
+            "that they can press Apply. Current level (B=block, S=spike, x,y): " + levelSummary(m_editor) + objectGuide();
         s_history.push_back(chatTurn("user", text));
         while (s_history.size() > 11) s_history.erase(s_history.begin(), s_history.begin() + 2);
 
