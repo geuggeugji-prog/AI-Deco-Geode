@@ -223,6 +223,8 @@ static std::string levelSummary(LevelEditorLayer* editor) {
     return out;
 }
 
+#include "pieces.hpp"
+
 class DecoPopup : public Popup {
 protected:
     LevelEditorLayer* m_editor = nullptr;
@@ -333,7 +335,16 @@ class $modify(MagicDecoUI, EditorUI) {
         menu->setPosition({size.width / 2, size.height - 48.f});
         menu->setID("magic-deco-menu"_spr);
         this->addChild(menu, 100);
+
+        auto piecesSprite = ButtonSprite::create("Pieces");
+        piecesSprite->setScale(0.55f);
+        auto pieces = CCMenuItemSpriteExtra::create(piecesSprite, this, menu_selector(MagicDecoUI::onPieces));
+        auto piecesMenu = CCMenu::createWithItem(pieces);
+        piecesMenu->setPosition({size.width / 2 + 105.f, size.height - 48.f});
+        piecesMenu->setID("pieces-menu"_spr);
+        this->addChild(piecesMenu, 100);
         return true;
     }
+    void onPieces(CCObject*) { PiecePopup::create(m_editorLayer, this)->show(); }
     void onMagicDeco(CCObject*) { DecoPopup::create(m_editorLayer)->show(); }
 };
