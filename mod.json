@@ -3,7 +3,7 @@
   "gd": { "win": "2.2091", "android": "2.2091" },
   "id": "yata.aideco2",
   "name": "AI Deco NEW",
-  "version": "v2.1.0",
+  "version": "v2.2.0",
   "developer": "yata",
   "description": "One-click or prompt-based decoration for layouts.",
   "settings": {

@@ -7,11 +7,11 @@
 
 using namespace geode::prelude;
 
-struct Theme { ccColor3B glow, edge, core, bg; bool blocks; };
+struct Theme { ccColor3B glow, edge, core, bg; bool blocks; int shape = 0; int density = 2; };
 static Theme const PRESETS[] = {
-    {{70,0,10},  {255,55,65},  {12,0,4},  {35,0,6},  true},  // Blood
-    {{0,40,90},  {80,240,255}, {0,5,20},  {4,10,35}, true},  // Neon
-    {{50,0,90},  {215,110,255},{10,0,18}, {18,0,30}, true},  // Void
+    {{190,0,25},  {255,60,60},   {25,0,5},  {75,0,12},  true, 0, 3},  // Blood: diamonds
+    {{0,110,220}, {80,255,255},  {0,8,28},  {8,30,85},  true, 1, 2},  // Neon: squares
+    {{130,0,220}, {230,120,255}, {16,0,30}, {40,0,75},  true, 2, 2},  // Void: pillars
 };
 
 static std::string copyOf(std::string const& save, int ch, float scale, int z) {
@@ -37,25 +37,73 @@ static std::string copyOf(std::string const& save, int ch, float scale, int z) {
     return out + ';';
 }
 
+// Objects this mod made: no-touch and using channels 900-905.
+static bool isDeco(std::string const& save) {
+    auto s = "," + save + ",";
+    if (s.find(",121,1,") == std::string::npos) return false;
+    for (int ch = 900; ch <= 905; ch++) {
+        if (s.find(fmt::format(",21,{},", ch)) != std::string::npos) return true;
+    }
+    return false;
+}
+
+static std::string block(float x, float y, float sx, float sy, int rot, int ch, int z) {
+    return fmt::format("1,1,2,{:.1f},3,{:.1f},6,{},21,{},22,{},24,-3,25,{},121,1,128,{:.2f},129,{:.2f};",
+        x, y, rot, ch, ch, z, sx, sy);
+}
+
 static std::string applyTheme(LevelEditorLayer* editor, Theme const& t) {
+    std::vector<GameObject*> old, targets;
+    for (auto obj : CCArrayExt<GameObject*>(editor->m_objects)) {
+        if (isDeco(obj->getSaveString(editor))) old.push_back(obj);
+        else targets.push_back(obj);
+    }
+    for (auto obj : old) editor->removeObject(obj, true);
+
     std::string result;
     int count = 0;
-    for (auto obj : CCArrayExt<GameObject*>(editor->m_objects)) {
+    float minX = 1e9f, maxX = -1e9f;
+    for (auto obj : targets) {
         std::string save = obj->getSaveString(editor);
-        if (save.find(",21,901") != std::string::npos) return "Already decorated.";
-        if (save.find(",121,1") != std::string::npos) continue;
         auto type = obj->m_objectType;
-        if (type == GameObjectType::Hazard || type == GameObjectType::AnimatedHazard) {
-            result += copyOf(save, 900, 1.45f, -60);
-            result += copyOf(save, 901, 1.14f, -50);
-            result += copyOf(save, 902, 0.58f, 100);
+        bool hazard = type == GameObjectType::Hazard || type == GameObjectType::AnimatedHazard;
+        bool solid = type == GameObjectType::Solid || type == GameObjectType::Slope;
+        if (!hazard && !solid) continue;
+
+        auto parts = utils::string::split(save, ",");
+        for (size_t i = 0; i + 1 < parts.size(); i += 2) {
+            if (parts[i] != "2") continue;
+            float x = utils::numFromString<float>(parts[i + 1]).unwrapOr(0.f);
+            minX = std::min(minX, x);
+            maxX = std::max(maxX, x);
+        }
+        if (hazard) {
+            result += copyOf(save, 900, 1.9f, -60);
+            result += copyOf(save, 901, 1.35f, -50);
+            result += copyOf(save, 902, 0.6f, 100);
             count++;
-        } else if (t.blocks && type == GameObjectType::Solid) {
-            result += copyOf(save, 903, 1.12f, -70);
+        } else if (t.blocks) {
+            result += copyOf(save, 903, 1.35f, -70);
             count++;
         }
     }
-    if (!count) return "Nothing to decorate.";
+    if (maxX < minX) return "Place some blocks or spikes first.";
+
+    int step = t.density >= 3 ? 90 : t.density == 2 ? 150 : 240;
+    int i = 0;
+    for (float x = minX - 150.f; x <= maxX + 300.f && i < 500; x += step, i++) {
+        float h = 1.f + (i * 7 % 5) * 0.5f;
+        float y = 120.f + (i * 11 % 6) * 30.f;
+        if (t.shape == 2) {
+            result += block(x, h * 45.f, 1.4f, h * 3.f, 0, 904, -90);
+            result += block(x, h * 90.f + 20.f, 1.8f, 0.3f, 0, 901, -80);
+        } else {
+            int rot = t.shape == 0 ? 45 : 0;
+            result += block(x, y, h * 1.5f, h * 1.5f, rot, 904, -90);
+            result += block(x, y, h * 0.9f, h * 0.9f, rot, 905, -85);
+            result += block(x + step / 2.f, y + 110.f, 0.5f, 0.5f, 45, 901, -80);
+        }
+    }
 
     auto color = [&](int ch, ccColor3B c, bool blend) {
         if (auto a = editor->m_effectManager->getColorAction(ch)) {
@@ -67,10 +115,12 @@ static std::string applyTheme(LevelEditorLayer* editor, Theme const& t) {
     color(901, t.edge, true);
     color(902, t.core, false);
     color(903, t.edge, true);
+    color(904, t.glow, false);
+    color(905, t.core, false);
     color(1000, t.bg, false);
     color(1001, t.bg, false);
     editor->createObjectsFromString(result, false, true);
-    return fmt::format("Decorated {} objects.", count);
+    return fmt::format("Done! {} objects + background.", count);
 }
 
 static ccColor3B hex(matjson::Value const& v, ccColor3B fallback) {
@@ -127,7 +177,9 @@ protected:
         auto system = matjson::makeObject({{"parts", std::vector<matjson::Value>{
             matjson::makeObject({{"text", "You pick a Geometry Dash theme. Reply with only JSON: "
                 "{\"glow\":\"#RRGGBB\",\"edge\":\"#RRGGBB\",\"core\":\"#RRGGBB\","
-                "\"bg\":\"#RRGGBB\",\"blocks\":true}. glow and bg must be dark."}})}}});
+                "\"bg\":\"#RRGGBB\",\"blocks\":true,\"shape\":0,\"density\":2}. "
+                "shape: 0 diamonds, 1 squares, 2 pillars. density: 1 to 3. "
+                "Match the request with vivid, clearly visible colors."}})}}});
         auto content = matjson::makeObject({{"role", "user"}, {"parts", std::vector<matjson::Value>{
             matjson::makeObject({{"text", prompt}})}}});
         auto body = matjson::makeObject({
@@ -169,6 +221,8 @@ protected:
                 t.core = hex(j["core"], t.core);
                 t.bg = hex(j["bg"], t.bg);
                 t.blocks = j["blocks"].asBool().unwrapOr(true);
+                t.shape = std::clamp<int>(j["shape"].asInt().unwrapOr(0), 0, 2);
+                t.density = std::clamp<int>(j["density"].asInt().unwrapOr(2), 1, 3);
                 m_status->setString(applyTheme(m_editor, t).c_str());
             });
     }
