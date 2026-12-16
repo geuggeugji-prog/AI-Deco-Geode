@@ -3,7 +3,7 @@
   "gd": { "win": "2.2091", "android": "2.2091" },
   "id": "yata.magicdeco",
   "name": "Magic Deco",
-  "version": "v1.1.0",
+  "version": "v1.2.0",
   "developer": "yata",
   "description": "One-click or prompt-based decoration for layouts.",
   "settings": {

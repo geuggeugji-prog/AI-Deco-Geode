@@ -324,10 +324,12 @@ public:
     }
 };
 
+#include "chat.hpp"
+
 class $modify(MagicDecoUI, EditorUI) {
     bool init(LevelEditorLayer* editor) {
         if (!EditorUI::init(editor)) return false;
-        auto sprite = ButtonSprite::create("Magic Deco");
+        auto sprite = ButtonSprite::create("AI Chat");
         sprite->setScale(0.55f);
         auto b = CCMenuItemSpriteExtra::create(sprite, this, menu_selector(MagicDecoUI::onMagicDeco));
         auto menu = CCMenu::createWithItem(b);
@@ -346,5 +348,5 @@ class $modify(MagicDecoUI, EditorUI) {
         return true;
     }
     void onPieces(CCObject*) { PiecePopup::create(m_editorLayer, this)->show(); }
-    void onMagicDeco(CCObject*) { DecoPopup::create(m_editorLayer)->show(); }
+    void onMagicDeco(CCObject*) { ChatPopup::create(m_editorLayer)->show(); }
 };
