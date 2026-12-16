@@ -1,0 +1,13 @@
+{
+  "geode": "5.10.0",
+  "gd": { "win": "2.2081", "android": "2.2081" },
+  "id": "yata.aideco",
+  "name": "AI Deco",
+  "version": "v1.0.0",
+  "developer": "yata",
+  "description": "One-click or prompt-based decoration for layouts.",
+  "settings": {
+    "api-key": { "type": "string", "name": "Anthropic API Key", "default": "" },
+    "model": { "type": "string", "name": "Model", "default": "claude-haiku-5-5" }
+  }
+}
