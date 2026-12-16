@@ -117,28 +117,31 @@ protected:
     }
 
     void onAI(CCObject*) {
-        auto key = Mod::get()->getSettingValue<std::string>("api-key");
+        auto key = Mod::get()->getSettingValue<std::string>("gemini-key");
         std::string prompt = m_input->getString();
         if (key.empty()) return m_status->setString("Set API key in mod settings.");
         if (prompt.empty()) return m_status->setString("Type a prompt.");
         if (m_request.isPending()) return;
         m_status->setString("Generating...");
 
-        auto message = matjson::makeObject({{"role", "user"}, {"content", prompt}});
-        auto body = matjson::makeObject({
-            {"model", Mod::get()->getSettingValue<std::string>("model")},
-            {"max_tokens", 1000},
-            {"system", "You pick a Geometry Dash theme. Reply with only JSON: "
+        auto system = matjson::makeObject({{"parts", std::vector<matjson::Value>{
+            matjson::makeObject({{"text", "You pick a Geometry Dash theme. Reply with only JSON: "
                 "{\"glow\":\"#RRGGBB\",\"edge\":\"#RRGGBB\",\"core\":\"#RRGGBB\","
-                "\"bg\":\"#RRGGBB\",\"blocks\":true}. glow and bg must be dark."},
-            {"messages", std::vector<matjson::Value>{message}},
+                "\"bg\":\"#RRGGBB\",\"blocks\":true}. glow and bg must be dark."}})}}});
+        auto content = matjson::makeObject({{"role", "user"}, {"parts", std::vector<matjson::Value>{
+            matjson::makeObject({{"text", prompt}})}}});
+        auto body = matjson::makeObject({
+            {"systemInstruction", system},
+            {"contents", std::vector<matjson::Value>{content}},
+            {"generationConfig", matjson::makeObject({{"responseMimeType", "application/json"}})},
         });
         auto req = web::WebRequest();
-        req.header("x-api-key", key);
-        req.header("anthropic-version", "2023-06-01");
+        req.header("x-goog-api-key", key);
         req.bodyJSON(body);
+        auto url = fmt::format("https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent",
+            Mod::get()->getSettingValue<std::string>("gemini-model"));
 
-        m_request.spawn(req.post("https://api.anthropic.com/v1/messages"),
+        m_request.spawn(req.post(url),
             [this](web::WebResponse res) {
                 if (!res.ok()) {
                     m_status->setString(fmt::format("API error {}", res.code()).c_str());
@@ -146,7 +149,7 @@ protected:
                 }
                 auto json = res.json().unwrapOrDefault();
                 std::string text;
-                for (auto const& block : json["content"]) {
+                for (auto const& block : json["candidates"][0]["content"]["parts"]) {
                     text += block["text"].asString().unwrapOr("");
                 }
                 auto a = text.find('{'), b = text.rfind('}');
